@@ -1,5 +1,4 @@
 #include "Demo.h"
-#include "Theme.h"
 
 namespace {
 int held = -1;
@@ -45,19 +44,23 @@ void command(const char* line, Shell& shell) {
   }
 }
 
-class Placeholder : public Widget {
-  const char* name() const override { return "Demo"; }
-  void draw(M5Canvas& g, const AgentState&, uint32_t) override {
-    g.fillSprite(TFT_BLACK);
-    g.setTextDatum(middle_center);
-    g.setTextColor(theme::kText);
-    g.setFont(&fonts::DejaVu18);
-    g.drawString("Second widget", kScreenW / 2, kScreenH / 2);
+void fill(Period& p, uint64_t scale, int bars, int current) {
+  static const uint8_t heights[] = {30, 0, 55, 80, 100, 45, 62};
+  p = Period();
+  const uint64_t tokens[] = {scale / 90, scale / 60, scale / 14, scale};
+  uint64_t total = 0;
+  for (int i = 0; i < 4; i++) total += p.tokens[i] = tokens[i];
+  static const char* const names[] = {"Opus 5.6", "Sonnet 5.6", "Other"};
+  const int share[] = {72, 23, 5};
+  p.modelCount = 3;
+  for (int i = 0; i < 3; i++) {
+    strlcpy(p.models[i].name, names[i], sizeof p.models[i].name);
+    p.models[i].tokens = total * share[i] / 100;
   }
-} placeholder;
+  p.peak = total / 4;
+  for (int i = 0; i < bars; i++) p.bars[i] = i > current || (bars == 24 && i < 8) ? 0 : heights[i % 7];
+}
 }  // namespace
-
-Widget* demoWidget() { return &placeholder; }
 
 void demoLoop(AgentState& st, Shell& shell) {
   static char line[64];
@@ -120,6 +123,11 @@ void demoLoop(AgentState& st, Shell& shell) {
   st.fiveHour.resetsIn = 4100;
   st.sevenDay.used = 76;
   st.sevenDay.resetsIn = 400000;
+  st.usage.known = true;
+  st.usage.hour = 15;
+  st.usage.weekday = 2;
+  fill(st.usage.today, 128000000, 24, 15);
+  fill(st.usage.week, 2450000000, 7, 6);
   st.receivedMs = now;
   st.revision++;
 }

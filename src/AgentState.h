@@ -22,12 +22,35 @@ struct Limit {
   int32_t resetsIn = -1;   // seconds at receivedMs
 };
 
+struct ModelUse {
+  char name[24] = "";
+  uint64_t tokens = 0;
+};
+
+// Tokens used in one stretch of time.
+struct Period {
+  static constexpr int kMaxModels = 3, kMaxBars = 24;
+  uint64_t tokens[4] = {};       // input, output, cache write, cache read
+  ModelUse models[kMaxModels];   // most used first
+  int modelCount = 0;
+  uint64_t peak = 0;             // tokens in the highest bar
+  uint8_t bars[kMaxBars] = {};   // percent of the peak
+};
+
+struct Usage {
+  bool known = false;
+  uint8_t hour = 0, weekday = 0;  // on the Mac; Monday is 0
+  Period today;                   // one bar per hour
+  Period week;                    // one bar per day, today last
+};
+
 // Everything the pages may show. Only the data source writes to it.
 struct AgentState {
   static constexpr int kMaxSessions = 6;
   Session sessions[kMaxSessions];
   int count = 0;
   Limit fiveHour, sevenDay;
+  Usage usage;
   uint32_t receivedMs = 0;
   bool connected = false;
   uint32_t revision = 0;   // bumped on every change

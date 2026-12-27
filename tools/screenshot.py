@@ -1,4 +1,4 @@
-"""Saves the demo firmware's screen as PNG files, one per state.
+"""Saves the demo firmware's screen as PNG files: each state, then the usage pages.
 
 Usage: ~/.platformio/penv/bin/python tools/screenshot.py OUTPUT_FOLDER
 Needs the demo build on the device and pyserial (bundled with PlatformIO).
@@ -14,6 +14,7 @@ import serial
 
 W, H = 320, 240
 STATES = ["idle", "thinking", "tool", "input", "done", "error", "asleep"]
+USAGE = ["usage-limits", "usage-today", "usage-week"]
 
 
 def png(path, rgb):
@@ -25,6 +26,33 @@ def png(path, rgb):
                 + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def capture(s, path):
+    s.reset_input_buffer()
+    s.write(b"!s\n")
+    head = []
+    while not head:  # replies are padded with blank lines
+        line = s.read_until(b"\n")
+        head = line.split()
+        if not line:
+            break
+    if head[:1] != [b"SHOT"]:
+        sys.exit("No answer. Is the demo build on the device?")
+    if head[1:] != [str(W).encode(), str(H).encode()]:
+        sys.exit(f"The display reports {head[1:]}, but pages are drawn for {W}x{H}.")
+    raw = s.read(W * H * 2)
+    if len(raw) != W * H * 2:
+        sys.exit(f"Screenshot was cut short ({len(raw)} bytes).")
+    out = bytearray()
+    for (v,) in struct.iter_unpack(">H", raw):
+        out += bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31))
+    png(path, bytes(out))
+
+
+def touch(s, x0, x1):
+    s.write(b"!t %d 120 %d 120 150\n" % (x0, x1))
+    time.sleep(1)
+
+
 def main(folder):
     os.makedirs(folder, exist_ok=True)
     s = serial.Serial()
@@ -33,27 +61,15 @@ def main(folder):
     for i, name in enumerate(STATES):
         s.write(b"!%d\n" % i)
         time.sleep(0.6)
-        s.reset_input_buffer()
-        s.write(b"!s\n")
-        head = []
-        while not head:  # replies are padded with blank lines
-            line = s.read_until(b"\n")
-            head = line.split()
-            if not line:
-                break
-        if head[:1] != [b"SHOT"]:
-            sys.exit("No answer. Is the demo build on the device?")
-        if head[1:] != [str(W).encode(), str(H).encode()]:
-            sys.exit(f"The display reports {head[1:]}, but pages are drawn for {W}x{H}.")
-        raw = s.read(W * H * 2)
-        if len(raw) != W * H * 2:
-            sys.exit(f"Screenshot was cut short ({len(raw)} bytes).")
-        out = bytearray()
-        for (v,) in struct.iter_unpack(">H", raw):
-            out += bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31))
-        png(os.path.join(folder, name + ".png"), bytes(out))
+        capture(s, os.path.join(folder, name + ".png"))
+    s.write(b"!0\n")
+    touch(s, 250, 50)  # swipe to the usage widget
+    for name in USAGE:
+        capture(s, os.path.join(folder, name + ".png"))
+        touch(s, 160, 160)  # tap for the next page
+    touch(s, 50, 250)
     s.write(b"!a\n")
-    print("Saved", len(STATES), "screenshots to", folder)
+    print("Saved", len(STATES) + len(USAGE), "screenshots to", folder)
 
 
 if __name__ == "__main__":
