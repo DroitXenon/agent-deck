@@ -1,12 +1,10 @@
 #include "MusicWidget.h"
 #include <Preferences.h>
 #include "../Draw.h"
-#include "../Theme.h"
-
-using namespace theme;
 
 namespace {
 constexpr int kX = 16, kW = kScreenW - 2 * kX, kRight = kX + kW;
+constexpr uint32_t kWhite = 0xFFFFFF, kGrey = 0x9A9A9A, kTrack = 0x383838;  // black and white only
 
 using Font = lgfx::IFont;
 struct Fonts {
@@ -82,10 +80,10 @@ void formatTime(char* out, size_t n, int32_t ms) {
 
 void message(M5Canvas& g, const char* title, const char* line1, const char* line2 = "") {
   g.setFont(&fonts::DejaVu18);
-  g.setTextColor(kText);
+  g.setTextColor(kWhite);
   g.drawString(title, kX, 84);
   g.setFont(&fonts::DejaVu12);
-  g.setTextColor(kDim);
+  g.setTextColor(kGrey);
   g.drawString(line1, kX, 114);
   g.drawString(line2, kX, 132);
 }
@@ -113,17 +111,17 @@ void MusicWidget::draw(M5Canvas& g, const AgentState& st, uint32_t now) {
   g.fillSprite(TFT_BLACK);
   g.setFont(&fonts::DejaVu18);
   g.setTextDatum(top_left);
-  g.setTextColor(kText);
+  g.setTextColor(kWhite);
   if (!st.connected) {
     g.drawString("Not connected", kX, 10);
     g.setFont(&fonts::DejaVu12);
-    g.setTextColor(kDim);
+    g.setTextColor(kGrey);
     g.drawString("Run on your Mac: deck run", kX, 40);
     return;
   }
   g.drawString(spotify_ ? "Spotify" : "Apple Music", kX, 10);
   for (int i = 0; i < 2; i++)
-    g.fillCircle(kRight - 4 - (1 - i) * 12, 19, 3, i == (int)spotify_ ? kText : kTrack);
+    g.fillCircle(kRight - 4 - (1 - i) * 12, 19, 3, i == (int)spotify_ ? kWhite : kTrack);
 
   const Player& p = spotify_ ? st.spotify : st.appleMusic;
   const char* other = spotify_ ? "Tap for Apple Music" : "Tap for Spotify";
@@ -140,15 +138,15 @@ void MusicWidget::draw(M5Canvas& g, const AgentState& st, uint32_t now) {
 
 void MusicWidget::drawTrack(M5Canvas& g, const Player& p, uint32_t age) {
   const char* title = p.title[0] ? p.title : "Unknown track";
-  g.setTextColor(kText);
+  g.setTextColor(kWhite);
   setFontFor(g, kLarge, title);
   int y = 56 + 30 * drawTitle(g, title, 56, 30) + 6;
   setFontFor(g, kSmall, p.artist);
-  g.setTextColor(kCoral);
+  g.setTextColor(kWhite);
   fitText(g, p.artist, kX, y, kW);
   if (p.artist[0]) y += 22;
   setFontFor(g, kSmall, p.album);
-  g.setTextColor(kDim);
+  g.setTextColor(kGrey);
   fitText(g, p.album, kX, y, kW);
 
   const bool playing = p.state == Play::Playing;
@@ -156,19 +154,19 @@ void MusicWidget::drawTrack(M5Canvas& g, const Player& p, uint32_t age) {
   if (p.duration) at = min(at, p.duration);
   g.fillRoundRect(kX, 188, kW, 8, 4, kTrack);
   if (p.duration)
-    g.fillRoundRect(kX, 188, max(8, (int)((int64_t)kW * at / p.duration)), 8, 4, playing ? kCoral : kDim);
+    g.fillRoundRect(kX, 188, max(8, (int)((int64_t)kW * at / p.duration)), 8, 4, playing ? kWhite : kGrey);
   char v[16];
   g.setFont(&fonts::DejaVu12);
-  g.setTextColor(kDim);
+  g.setTextColor(kGrey);
   formatTime(v, sizeof v, at);
   g.drawString(v, kX, 206);
   g.setTextDatum(top_center);
-  g.setTextColor(playing ? kGreen : kDim);
+  g.setTextColor(playing ? kWhite : kGrey);
   g.drawString(playing ? "Playing" : "Paused", kScreenW / 2, 206);
   if (p.duration) {
     formatTime(v, sizeof v, p.duration);
     g.setTextDatum(top_right);
-    g.setTextColor(kDim);
+    g.setTextColor(kGrey);
     g.drawString(v, kRight, 206);
   }
 }
