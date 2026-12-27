@@ -45,11 +45,23 @@ at Off. When it is on, a chime plays each time a session starts waiting for you.
   15 minutes or until the next prompt, because Claude Code sends no event.
 - Text outside ASCII is shown as "?".
 
+## Usage widget
+
+Tap for the next page.
+
+- Limits: the 5 hour and 7 day limits. The white mark is the time passed in the
+  window. "Full in" is an estimate from your average speed since the window began.
+- Today and Last 7 days: tokens by kind, by model, and by hour or day. "Tokens"
+  includes cache reads, which are usually most of the total.
+- Limits cover your whole account. Tokens cover only Claude Code on this Mac.
+
 ## What is sent
 
 Session id (shortened), folder name, git branch, model, status, tool name,
-times, context, cost and limits. Prompts, code, file contents and tool
-arguments never leave the hook process.
+times, context, cost, limits and token counts per model. Prompts, code, file
+contents and tool arguments are never sent or stored. For token counts the
+bridge reads Claude Code's transcripts in `~/.claude/projects` and keeps only
+message ids, times, models and counts.
 
 ## Adding a widget
 

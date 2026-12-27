@@ -32,6 +32,28 @@ static void readLimit(JsonVariantConst j, Limit& l) {
   l.resetsIn = j["resets_in"] | -1;
 }
 
+static void readPeriod(JsonVariantConst j, Period& p) {
+  p = Period();
+  for (int i = 0; i < 4; i++) p.tokens[i] = j["tokens"][i].as<uint64_t>();
+  for (JsonVariantConst m : j["models"].as<JsonArrayConst>()) {
+    if (p.modelCount == Period::kMaxModels) break;
+    ModelUse& use = p.models[p.modelCount++];
+    strlcpy(use.name, m[0] | "", sizeof use.name);
+    use.tokens = m[1].as<uint64_t>();
+  }
+  p.peak = j["peak"].as<uint64_t>();
+  for (int i = 0; i < Period::kMaxBars; i++) p.bars[i] = constrain(j["bars"][i] | 0, 0, 100);
+}
+
+static void readUsage(JsonVariantConst j, Usage& u) {
+  u.known = !j.isNull();
+  if (!u.known) return;
+  u.hour = constrain(j["hour"] | 0, 0, 23);
+  u.weekday = constrain(j["weekday"] | 0, 0, 6);
+  readPeriod(j["today"], u.today);
+  readPeriod(j["week"], u.week);
+}
+
 void Link::apply(AgentState& st) {
   JsonDocument doc;
   if (deserializeJson(doc, line_) || doc["v"].as<int>() != 1) return;
@@ -56,6 +78,7 @@ void Link::apply(AgentState& st) {
   st.count = n;
   readLimit(doc["five_hour"], st.fiveHour);
   readLimit(doc["seven_day"], st.sevenDay);
+  readUsage(doc["usage"], st.usage);
   st.receivedMs = now;
   st.connected = true;
   st.revision++;

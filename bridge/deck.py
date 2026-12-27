@@ -11,6 +11,7 @@ import time
 from device import Port, find_port
 from hook import SOCKET
 from model import Branches, Deck
+from usage import Usage
 
 REPEAT = 2.0      # resend this often so the device knows we are alive
 MIN_GAP = 0.1     # group bursts of events
@@ -62,7 +63,8 @@ def run(fixed_port=None):
 
 
 def loop(inbox, fixed_port):
-    deck, branches = Deck(), Branches()
+    deck, branches, usage = Deck(), Branches(), Usage()
+    usage.start()
     port, waiting = None, False
     next_find = sent = paused_until = 0.0
     dirty = True
@@ -109,7 +111,10 @@ def loop(inbox, fixed_port):
             waiting, dirty = False, True
             log(f"Connected to {port.path}")
         if (dirty and now - sent >= MIN_GAP) or now - sent >= REPEAT:
-            line = json.dumps(deck.snapshot(time.time(), branches), separators=(",", ":"))
+            snapshot = deck.snapshot(time.time(), branches)
+            if usage.summary:
+                snapshot["usage"] = usage.summary
+            line = json.dumps(snapshot, separators=(",", ":"))
             try:
                 port.read()  # drop acknowledgements
                 port.write(b"\n" + line.encode() + b"\n")

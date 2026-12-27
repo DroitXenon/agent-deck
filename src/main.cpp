@@ -4,11 +4,13 @@
 #include "Link.h"
 #include "Shell.h"
 #include "widgets/SessionWidget.h"
+#include "widgets/UsageWidget.h"
 
 static AgentState state;
 static Link link_;
 static Shell shell;
 static SessionWidget sessionWidget;
+static UsageWidget usageWidget;
 
 void setup() {
   link_.begin();
@@ -19,9 +21,7 @@ void setup() {
   M5.Display.fillScreen(TFT_BLACK);
 
   shell.add(&sessionWidget);  // first: the shell assumes this one shows alerts
-#ifdef DEMO
-  shell.add(demoWidget());
-#endif
+  shell.add(&usageWidget);
   shell.begin();
 }
 
