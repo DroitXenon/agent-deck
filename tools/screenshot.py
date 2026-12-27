@@ -1,0 +1,54 @@
+"""Saves the demo firmware's screen as PNG files, one per state.
+
+Usage: ~/.platformio/penv/bin/python tools/screenshot.py OUTPUT_FOLDER
+Needs the demo build on the device and pyserial (bundled with PlatformIO).
+"""
+import glob
+import os
+import struct
+import sys
+import time
+import zlib
+
+import serial
+
+W, H = 320, 240
+STATES = ["idle", "thinking", "tool", "input", "done", "error", "asleep"]
+
+
+def png(path, rgb):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + rgb[y * W * 3:(y + 1) * W * 3] for y in range(H))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def main(folder):
+    os.makedirs(folder, exist_ok=True)
+    s = serial.Serial()
+    s.port, s.timeout, s.dtr, s.rts = glob.glob("/dev/cu.usbmodem*")[0], 5, False, False
+    s.open()
+    for i, name in enumerate(STATES):
+        s.write(str(i).encode())
+        time.sleep(0.6)
+        s.reset_input_buffer()
+        s.write(b"s")
+        head = s.read_until(b"\n").split()
+        if head[:1] != [b"SHOT"]:
+            sys.exit("No answer. Is the demo build on the device?")
+        if head[1:] != [str(W).encode(), str(H).encode()]:
+            sys.exit(f"The display reports {head[1:]}, but pages are drawn for {W}x{H}.")
+        raw = s.read(W * H * 2)
+        if len(raw) != W * H * 2:
+            sys.exit(f"Screenshot was cut short ({len(raw)} bytes).")
+        out = bytearray()
+        for (v,) in struct.iter_unpack(">H", raw):
+            out += bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31))
+        png(os.path.join(folder, name + ".png"), bytes(out))
+    s.write(b"a")
+    print("Saved", len(STATES), "screenshots to", folder)
+
+
+main(sys.argv[1])

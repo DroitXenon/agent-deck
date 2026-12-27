@@ -1,0 +1,171 @@
+import json
+import os
+import pty
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import tty
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "bridge"))
+import device  # noqa: E402
+import hook  # noqa: E402
+import model  # noqa: E402
+
+T = 1_800_000_000
+
+
+def ev(event, at=T, sid="s1", **kw):
+    return {"session": sid, "event": event, "at": at, "cwd": "/x/proj", **kw}
+
+
+class ModelTest(unittest.TestCase):
+    def play(self, *events, now=None):
+        d = model.Deck()
+        for e in events:
+            d.handle(e)
+        return d.snapshot(now or events[-1]["at"], lambda cwd: "main")
+
+    def status(self, *events, now=None):
+        return self.play(*events, now=now)["sessions"][0]["status"]
+
+    def test_turn(self):
+        a, b, c, d = (ev("UserPromptSubmit"), ev("PreToolUse", T + 1, tool="Bash"),
+                      ev("PostToolUse", T + 2, tool="Bash"), ev("Stop", T + 5))
+        self.assertEqual(self.status(a), "thinking")
+        self.assertEqual(self.status(a, b), "tool")
+        self.assertEqual(self.status(a, b, c), "thinking")
+        done = self.play(a, b, c, d, now=T + 30)["sessions"][0]
+        self.assertEqual((done["status"], done["elapsed"], done["running"]), ("done", 5, False))
+        self.assertEqual(self.status(a, b, c, d, now=T + 100), "idle")
+
+    def test_permission_then_approved(self):
+        a, b = ev("PreToolUse", tool="Bash"), ev("PermissionRequest", T + 1, tool="Bash")
+        self.assertEqual(self.status(a, b), "input")
+        self.assertEqual(self.status(a, b, ev("PostToolUse", T + 2, tool="Bash")), "thinking")
+
+    def test_questions_need_input(self):
+        self.assertEqual(self.status(ev("PreToolUse", tool="AskUserQuestion")), "input")
+
+    def test_idle_notification_is_not_input(self):
+        self.assertEqual(self.status(ev("Stop"), ev("Notification", T + 1, kind="idle_prompt")), "done")
+
+    def test_failure_and_interrupt(self):
+        self.assertEqual(self.status(ev("StopFailure")), "error")
+        self.assertEqual(self.status(ev("UserPromptSubmit"), now=T + 16 * 60), "idle")
+
+    def test_subagent(self):
+        stop = ev("Stop", T + 1)
+        self.assertEqual(self.status(stop, ev("PreToolUse", T + 2, tool="Bash", subagent=True)), "done")
+        ask = ev("PermissionRequest", T + 2, tool="Bash", subagent=True)
+        self.assertEqual(self.status(stop, ask), "input")
+
+    def test_out_of_order(self):
+        self.assertEqual(self.status(ev("Stop", T + 2), ev("PostToolUse", T + 1)), "done")
+
+    def test_input_first_then_recent(self):
+        out = self.play(ev("PermissionRequest", T, "asks", tool="Bash"), ev("UserPromptSubmit", T + 1, "old"),
+                        ev("UserPromptSubmit", T + 2, "new"))
+        self.assertEqual([s["id"] for s in out["sessions"]], ["asks", "new", "old"])
+
+    def test_session_end(self):
+        self.assertEqual(self.play(ev("Stop"), ev("SessionEnd", T + 1))["sessions"], [])
+
+    def test_limits(self):
+        def line(used, resets):
+            return ev("StatusLine", five_hour={"used": used, "resets_at": resets})
+        out = self.play(line(50, T + 100), line(40, T + 100))
+        self.assertEqual(out["five_hour"], {"used": 50, "resets_in": 100})
+        self.assertEqual(self.play(line(90, T + 100), line(3, T + 9000))["five_hour"]["used"], 3)
+        self.assertNotIn("five_hour", self.play(line(90, T + 100), now=T + 101))
+
+    def test_fits_device_buffer(self):
+        events = [ev("PermissionRequest", T, f"session-{i}-{'x' * 40}", tool="mcp__a__" + "t" * 80)
+                  for i in range(9)]
+        for e in events:
+            e["cwd"] = "/x/" + "p\u00e9" * 60
+        out = self.play(*events)
+        self.assertEqual(len(out["sessions"]), 6)
+        self.assertLess(len(json.dumps(out)), 4000)
+
+
+class HookTest(unittest.TestCase):
+    def test_no_private_data(self):
+        raw = {"hook_event_name": "PreToolUse", "session_id": "s", "cwd": "/x", "tool_name": "Bash",
+               "tool_input": {"command": "SECRET"}, "prompt": "SECRET", "transcript_path": "/SECRET",
+               "tool_response": "SECRET", "message": "SECRET", "last_assistant_message": "SECRET"}
+        self.assertNotIn("SECRET", json.dumps(hook.pick(raw)))
+
+    def test_status_line(self):
+        out = hook.pick({"session_id": "s", "cwd": "/x", "model": {"display_name": "Opus"},
+                         "context_window": {"used_percentage": 12.4}, "cost": {"total_cost_usd": 1.5},
+                         "rate_limits": {"five_hour": {"used_percentage": 9, "resets_at": T}}})
+        self.assertEqual((out["model"], out["context"], out["cost"]), ("Opus", 12.4, 1.5))
+        self.assertEqual(out["five_hour"], {"used": 9, "resets_at": T})
+
+    def test_silent_without_bridge(self):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "bridge/hook.py")], input=b"not json",
+                           capture_output=True, env={**os.environ, "AGENT_DECK_SOCKET": "/nonexistent"})
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+
+    def test_status_line_wrapper_is_transparent(self):
+        r = subprocess.run([os.path.join(ROOT, "bridge/statusline.sh"), "sh", "-c", "cat; exit 3"],
+                           input=b'{"a": "b\\n c"}', capture_output=True,
+                           env={**os.environ, "AGENT_DECK_SOCKET": "/nonexistent"})
+        self.assertEqual((r.returncode, r.stdout), (3, b'{"a": "b\\n c"}'))
+
+
+class DeviceTest(unittest.TestCase):
+    def test_find_port(self):
+        tree = [{"idVendor": 1, "IORegistryEntryChildren": [{"IOCalloutDevice": "/dev/no"}]},
+                {"idVendor": 0x303A, "IORegistryEntryChildren": [
+                    {}, {"IORegistryEntryChildren": [{"IOCalloutDevice": "/dev/yes"}]}]}]
+        self.assertEqual(device.find_port(tree), "/dev/yes")
+        self.assertIsNone(device.find_port([]))
+
+
+class EndToEndTest(unittest.TestCase):
+    """Real bridge and hook processes, with a pseudo-terminal as the device."""
+
+    def test_hook_to_serial(self):
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            env = {**os.environ, "AGENT_DECK_SOCKET": tmp + "/b.sock"}
+            stub = ("import sys; sys.path.insert(0, %r); import deck, device, fcntl; "
+                    "device.fcntl = type('F', (), {'ioctl': staticmethod(lambda *a: 0)}); "
+                    "deck.run(%r)" % (os.path.join(ROOT, "bridge"), os.ttyname(slave)))
+            proc = subprocess.Popen([sys.executable, "-c", stub], env=env, stdout=subprocess.DEVNULL)
+            try:
+                for _ in range(100):
+                    if os.path.exists(tmp + "/b.sock"):
+                        break
+                    time.sleep(0.05)
+                subprocess.run([sys.executable, os.path.join(ROOT, "bridge/hook.py")], env=env, input=json.dumps(
+                    {"hook_event_name": "PreToolUse", "session_id": "abc", "cwd": ROOT, "tool_name": "Edit"}).encode())
+                os.set_blocking(master, False)
+                buf, rows, end = b"", [], time.time() + 5
+                while not rows and time.time() < end:
+                    try:
+                        buf += os.read(master, 4096)
+                    except BlockingIOError:
+                        time.sleep(0.05)
+                    rows = [r for l in buf.split(b"\n")[:-1] if l for r in json.loads(l)["sessions"]]
+                self.assertEqual((rows[0]["tool"], rows[0]["status"]), ("Edit", "tool"))
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    raise
+                os.close(master)
+                os.close(slave)
+            self.assertFalse(os.path.exists(tmp + "/b.sock"))
+
+
+if __name__ == "__main__":
+    unittest.main()
