@@ -1,4 +1,4 @@
-"""Saves the demo firmware's screen as PNG files: each state, then the usage and GitHub pages.
+"""Saves the demo firmware's screen as PNG files: each state, then the usage, GitHub and music pages.
 
 Usage: ~/.platformio/penv/bin/python tools/screenshot.py OUTPUT_FOLDER
 Needs the demo build on the device and pyserial (bundled with PlatformIO).
@@ -14,7 +14,8 @@ import serial
 
 W, H = 320, 240
 STATES = ["idle", "thinking", "tool", "input", "done", "error", "asleep"]
-WIDGETS = [["usage-limits", "usage-today", "usage-week"], ["github-graph", "github-activity", "github-profile"]]
+WIDGETS = [["usage-limits", "usage-today", "usage-week"], ["github-graph", "github-activity", "github-profile"],
+           ["music-1", "music-2"]]  # music starts with the player last chosen on the device
 
 
 def png(path, rgb):

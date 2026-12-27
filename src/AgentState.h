@@ -71,6 +71,17 @@ struct GitHub {
   int languageCount = 0;
 };
 
+enum class Play : uint8_t { Unknown, Closed, Blocked, Stopped, Paused, Playing };
+
+// One music player on the Mac. Text is UTF-8.
+struct Player {
+  Play state = Play::Unknown;
+  char title[97] = "";
+  char artist[64] = "";
+  char album[64] = "";
+  int32_t position = 0, duration = 0;  // ms at receivedMs; duration 0 is unknown
+};
+
 // Everything the pages may show. Only the data source writes to it.
 struct AgentState {
   static constexpr int kMaxSessions = 6;
@@ -79,6 +90,7 @@ struct AgentState {
   Limit fiveHour, sevenDay;
   Usage usage;
   GitHub github;
+  Player appleMusic, spotify;
   uint32_t receivedMs = 0;
   bool connected = false;
   uint32_t revision = 0;   // bumped on every change

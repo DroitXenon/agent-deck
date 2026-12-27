@@ -20,13 +20,14 @@ void formatTokens(char* out, size_t n, uint64_t t) {
 }
 
 void fitText(M5Canvas& g, const char* text, int x, int y, int maxW) {
-  char buf[48];
+  char buf[100];
   strlcpy(buf, text, sizeof buf);
   int n = strlen(buf);
   if (g.textWidth(buf) > maxW) {
     while (n > 1) {
-      buf[--n] = 0;
-      char probe[52];
+      do n--; while (n > 0 && (buf[n] & 0xC0) == 0x80);  // whole UTF-8 characters
+      buf[n] = 0;
+      char probe[104];
       snprintf(probe, sizeof probe, "%s..", buf);
       if (g.textWidth(probe) <= maxW) { strlcpy(buf, probe, sizeof buf); break; }
     }
