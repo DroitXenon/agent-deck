@@ -1,4 +1,4 @@
-"""Saves the demo firmware's screen as PNG files: each state, then the usage pages.
+"""Saves the demo firmware's screen as PNG files: each state, then the usage and GitHub pages.
 
 Usage: ~/.platformio/penv/bin/python tools/screenshot.py OUTPUT_FOLDER
 Needs the demo build on the device and pyserial (bundled with PlatformIO).
@@ -14,7 +14,7 @@ import serial
 
 W, H = 320, 240
 STATES = ["idle", "thinking", "tool", "input", "done", "error", "asleep"]
-USAGE = ["usage-limits", "usage-today", "usage-week"]
+WIDGETS = [["usage-limits", "usage-today", "usage-week"], ["github-graph", "github-activity", "github-profile"]]
 
 
 def png(path, rgb):
@@ -63,13 +63,14 @@ def main(folder):
         time.sleep(0.6)
         capture(s, os.path.join(folder, name + ".png"))
     s.write(b"!0\n")
-    touch(s, 250, 50)  # swipe to the usage widget
-    for name in USAGE:
-        capture(s, os.path.join(folder, name + ".png"))
-        touch(s, 160, 160)  # tap for the next page
-    touch(s, 50, 250)
+    for pages in WIDGETS:
+        touch(s, 250, 50)  # swipe to the next widget
+        for name in pages:
+            capture(s, os.path.join(folder, name + ".png"))
+            touch(s, 160, 160)  # tap for the next page
+    touch(s, 250, 50)  # past the last one is the first
     s.write(b"!a\n")
-    print("Saved", len(STATES) + len(USAGE), "screenshots to", folder)
+    print("Saved", len(STATES) + sum(map(len, WIDGETS)), "screenshots to", folder)
 
 
 if __name__ == "__main__":

@@ -60,6 +60,34 @@ void fill(Period& p, uint64_t scale, int bars, int current) {
   p.peak = total / 4;
   for (int i = 0; i < bars; i++) p.bars[i] = i > current || (bars == 24 && i < 8) ? 0 : heights[i % 7];
 }
+
+void fill(GitHub& h) {
+  h = GitHub();
+  h.known = true;
+  strlcpy(h.login, "octocat", sizeof h.login);
+  const int days = 52 * 7 + 4;  // today is a Wednesday
+  for (int i = 0; i < days; i++) {
+    const int n = (i * 7919 + i * i * 31) % 97;  // looks random, always the same
+    h.days[i] = n < 35 ? '0' : n < 60 ? '1' : n < 78 ? '2' : n < 90 ? '3' : '4';
+  }
+  for (int i = 0; i < 12; i++) {
+    MonthLabel& label = h.months[h.monthCount++];
+    label.week = i * 13 / 3;
+    label.month = i + 1;
+  }
+  for (int i = 0; i < GitHub::kRecent; i++)
+    h.recent[h.recentCount++] = (h.days[days - GitHub::kRecent + i] - '0') * 6;
+  h.total = 1482; h.streak = 12; h.longest = 41; h.best = 57;
+  h.commits = 1103; h.prs = 214; h.reviews = 96; h.issues = 38;
+  h.followers = 128; h.repos = 42; h.stars = 317; h.openPrs = 4; h.toReview = 2; h.since = 2011;
+  static const char* const names[] = {"TypeScript", "Python", "Jupyter Notebook", "C++", "Swift"};
+  const int repos[] = {14, 11, 6, 3, 1};
+  for (int i = 0; i < 5; i++) {
+    strlcpy(h.languages[i].name, names[i], sizeof h.languages[i].name);
+    h.languages[i].repos = repos[i];
+  }
+  h.languageCount = 5;
+}
 }  // namespace
 
 void demoLoop(AgentState& st, Shell& shell) {
@@ -128,6 +156,7 @@ void demoLoop(AgentState& st, Shell& shell) {
   st.usage.weekday = 2;
   fill(st.usage.today, 128000000, 24, 15);
   fill(st.usage.week, 2450000000, 7, 6);
+  fill(st.github);
   st.receivedMs = now;
   st.revision++;
 }
