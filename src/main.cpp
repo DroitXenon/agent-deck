@@ -2,13 +2,13 @@
 #include "AgentState.h"
 #include "Demo.h"
 #include "Link.h"
-#include "PageManager.h"
-#include "pages/MainPage.h"
+#include "Shell.h"
+#include "widgets/SessionWidget.h"
 
 static AgentState state;
 static Link link_;
-static PageManager pages;
-static MainPage mainPage;
+static Shell shell;
+static SessionWidget sessionWidget;
 
 void setup() {
   link_.begin();
@@ -16,20 +16,22 @@ void setup() {
   cfg.serial_baudrate = 0;  // Link owns the port
   M5.begin(cfg);
   M5.Display.setRotation(0);  // the CoreS3 panel is 320x240 landscape at rotation 0
-  M5.Display.setBrightness(140);
   M5.Display.fillScreen(TFT_BLACK);
 
-  pages.add(&mainPage);  // new pages are registered here
-  pages.begin();
+  shell.add(&sessionWidget);  // first: the shell assumes this one shows alerts
+#ifdef DEMO
+  shell.add(demoWidget());
+#endif
+  shell.begin();
 }
 
 void loop() {
   M5.update();
 #ifdef DEMO
-  demoLoop(state, pages);
+  demoLoop(state, shell);
 #else
   link_.loop(state);
 #endif
-  pages.loop(state);
-  delay(2);
+  shell.loop(state);
+  delay(1);
 }

@@ -31,11 +31,16 @@ def main(folder):
     s.port, s.timeout, s.dtr, s.rts = glob.glob("/dev/cu.usbmodem*")[0], 5, False, False
     s.open()
     for i, name in enumerate(STATES):
-        s.write(str(i).encode())
+        s.write(b"!%d\n" % i)
         time.sleep(0.6)
         s.reset_input_buffer()
-        s.write(b"s")
-        head = s.read_until(b"\n").split()
+        s.write(b"!s\n")
+        head = []
+        while not head:  # replies are padded with blank lines
+            line = s.read_until(b"\n")
+            head = line.split()
+            if not line:
+                break
         if head[:1] != [b"SHOT"]:
             sys.exit("No answer. Is the demo build on the device?")
         if head[1:] != [str(W).encode(), str(H).encode()]:
@@ -47,8 +52,9 @@ def main(folder):
         for (v,) in struct.iter_unpack(">H", raw):
             out += bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31))
         png(os.path.join(folder, name + ".png"), bytes(out))
-    s.write(b"a")
+    s.write(b"!a\n")
     print("Saved", len(STATES), "screenshots to", folder)
 
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(sys.argv[1])

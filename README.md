@@ -23,10 +23,24 @@ deleting this folder, because the settings point into it.
 Uploading frees the USB port from a running bridge by itself. For other tools,
 use `deck pause` and `deck resume`. A pause ends after 3 minutes.
 
-## Using the main page
+## Gestures
 
-- Tap the screen to switch between sessions. The choice lasts a minute.
-- A session that needs your input always comes first.
+| Gesture | Action |
+| --- | --- |
+| Swipe left or right | Next or previous widget |
+| Swipe up | Overview of all widgets, tap one to open it |
+| Swipe down | Command centre: brightness, volume, battery, connection |
+| Tap, long press | Different for each widget |
+
+Swipe the other way to close the overview or the command centre. Volume starts
+at Off. When it is on, a chime plays each time a session starts waiting for you.
+
+## Session widget
+
+- Tap: quiets an alert. Otherwise the character says hello.
+- Long press: choose which Claude session to show. "Automatic" follows the most
+  recently active one.
+- A session that needs your input is shown first until you tap it.
 - After you interrupt Claude with Esc, the old status can stay for up to
   15 minutes or until the next prompt, because Claude Code sends no event.
 - Text outside ASCII is shown as "?".
@@ -37,13 +51,15 @@ Session id (shortened), folder name, git branch, model, status, tool name,
 times, context, cost and limits. Prompts, code, file contents and tool
 arguments never leave the hook process.
 
-## Adding a page
+## Adding a widget
 
-1. Branch from `main` as `page/<name>`.
-2. Add a class in `src/pages/` that implements `Page` (see `src/Page.h`).
-3. Register it with `pages.add(...)` in `src/main.cpp`. Swiping moves between pages.
+1. Branch from `main` as `widget/<name>`.
+2. Add a class in `src/widgets/` that implements `Widget` (see `src/Widget.h`).
+3. Register it with `shell.add(...)` in `src/main.cpp`, after the session widget.
 
-Pages only read `AgentState`. New data goes through `bridge/model.py` and `src/Link.cpp`.
+The shell handles all swipes. Widgets draw a full 320x240 picture, get taps and
+long presses, and only read `AgentState`. New data goes through
+`bridge/model.py` and `src/Link.cpp`.
 
 ## Development
 
