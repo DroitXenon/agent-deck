@@ -55,10 +55,21 @@ Tap for the next page.
   includes cache reads, which are usually most of the total.
 - Limits cover your whole account. Tokens cover only Claude Code on this Mac.
 
+## Music widget
+
+Shows the track playing on the Mac: title, artist, album and progress. It starts
+with Apple Music. Tap to switch to Spotify or back; the choice is kept.
+
+- macOS asks once per player whether your terminal may control it. If you said
+  no, change it in System Settings, Privacy & Security, Automation.
+- The bridge only reads. It never opens a player or changes what is playing.
+- Chinese, Japanese and Korean text is shown. Emoji are left out.
+
 ## What is sent
 
 Session id (shortened), folder name, git branch, model, status, tool name,
-times, context, cost, limits and token counts per model. Prompts, code, file
+times, context, cost, limits and token counts per model. Also the title, artist,
+album and position of the current track in Apple Music and Spotify. Prompts, code, file
 contents and tool arguments are never sent or stored. For token counts the
 bridge reads Claude Code's transcripts in `~/.claude/projects` and keeps only
 message ids, times, models and counts.

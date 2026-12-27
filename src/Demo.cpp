@@ -60,6 +60,15 @@ void fill(Period& p, uint64_t scale, int bars, int current) {
   p.peak = total / 4;
   for (int i = 0; i < bars; i++) p.bars[i] = i > current || (bars == 24 && i < 8) ? 0 : heights[i % 7];
 }
+
+void play(Player& p, Play state, const char* title, const char* artist, const char* album) {
+  p.state = state;
+  strlcpy(p.title, title, sizeof p.title);
+  strlcpy(p.artist, artist, sizeof p.artist);
+  strlcpy(p.album, album, sizeof p.album);
+  p.position = 83000;
+  p.duration = 225000;
+}
 }  // namespace
 
 void demoLoop(AgentState& st, Shell& shell) {
@@ -128,6 +137,9 @@ void demoLoop(AgentState& st, Shell& shell) {
   st.usage.weekday = 2;
   fill(st.usage.today, 128000000, 24, 15);
   fill(st.usage.week, 2450000000, 7, 6);
+  play(st.appleMusic, Play::Playing, "A Song With Quite a Long Name (Live at the Harbour)", "The Example Band",
+       "Made-up Album");
+  play(st.spotify, Play::Paused, "\u6708\u4eae\u4e0e\u6d77", "Caf\u00e9 \u30c6\u30b9\u30c8", "\ub178\ub798");
   st.receivedMs = now;
   st.revision++;
 }

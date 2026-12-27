@@ -9,12 +9,14 @@ import tempfile
 import time
 import tty
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "bridge"))
 import device  # noqa: E402
 import hook  # noqa: E402
 import model  # noqa: E402
+import music  # noqa: E402
 import usage  # noqa: E402
 
 T = 1_800_000_000
@@ -191,6 +193,65 @@ class HookTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (3, b'{"a": "b\\n c"}'))
 
 
+class MusicTest(unittest.TestCase):
+    RAW = {"state": "playing", "title": "Don\u2019t \u6708\u4eae \U0001f600", "artist": "A", "album": None,
+           "position": 1.5, "duration": 200000}
+
+    def look(self, key="apple", opened=True, answer=None):
+        m = music.Music()
+        with mock.patch.object(music, "is_open", return_value=opened), \
+                mock.patch.object(music, "ask", side_effect=[answer]):
+            m.look(key)
+        return m
+
+    def test_track(self):
+        row = music.parse(self.RAW, 1000)
+        self.assertEqual(row, {"state": "playing", "title": "Don't \u6708\u4eae", "artist": "A", "album": "",
+                               "position": 1500, "duration": 200000})
+        self.assertEqual(music.parse({"state": "playing", "duration": 200})["duration"], 200000)
+        self.assertEqual(music.parse({"state": "stopped"}), {"state": "stopped"})
+
+    def test_text_is_cut_between_characters(self):
+        self.assertEqual(music.clean("\u6708" * 50, 64), "\u6708" * 21)
+        self.assertEqual(music.clean("a\nb\ud800", 9), "ab")
+
+    def test_position_moves_only_while_playing(self):
+        m = self.look("spotify", answer=self.RAW)
+        at = m.players["spotify"][0]
+        self.assertEqual(m.snapshot(at + 2)["spotify"]["position"], 3500)
+        self.assertEqual(m.snapshot(at + 999)["spotify"]["position"], 200000)
+        m = self.look("spotify", answer={**self.RAW, "state": "paused"})
+        self.assertEqual(m.snapshot(at + 999)["spotify"]["position"], 1500)
+
+    def test_player_states(self):
+        self.assertEqual(self.look(opened=False).state("apple"), "closed")
+        self.assertEqual(self.look(answer=None).state("apple"), "blocked")
+        self.assertEqual(self.look(answer=subprocess.TimeoutExpired("x", 1)).state("apple"), "blocked")
+        self.assertEqual(self.look(answer=ValueError()).state("apple"), "stopped")
+
+    def test_changes_ignore_position(self):
+        m = music.Music()
+        m._set("apple", music.parse(self.RAW))
+        m._set("apple", music.parse({**self.RAW, "position": 9}))
+        self.assertEqual(m.changes, 1)
+        m._set("apple", music.parse({**self.RAW, "title": "Next"}))
+        self.assertEqual(m.changes, 2)
+
+    def test_fits_device_buffer(self):
+        d = model.Deck()
+        for i in range(6):
+            d.handle(ev("StatusLine", T, f"session-{i}-xxxx", model="m" * 40, context=100, cost=12345.67))
+            d.handle(ev("PermissionRequest", T, f"session-{i}-xxxx", tool="t" * 80, cwd="/x/" + "p" * 80))
+        out = d.snapshot(T + 99999, lambda cwd: "b" * 80)
+        period = {"tokens": [10 ** 12] * 4, "models": [["m" * 23, 10 ** 12]] * 3, "peak": 10 ** 12, "bars": [100] * 24}
+        out["usage"] = {"hour": 23, "weekday": 6, "today": period, "week": period}
+        track = music.parse({"state": "playing", "title": '"' * 200, "artist": '"' * 200, "album": '"' * 200,
+                             "position": 99999, "duration": 99999})
+        out["music"] = {"apple": track, "spotify": track}
+        line = json.dumps(out, separators=(",", ":"), ensure_ascii=False)
+        self.assertLess(len(line.encode()), 4095)
+
+
 class DeviceTest(unittest.TestCase):
     def test_find_port(self):
         tree = [{"idVendor": 1, "IORegistryEntryChildren": [{"IOCalloutDevice": "/dev/no"}]},
@@ -208,7 +269,7 @@ class EndToEndTest(unittest.TestCase):
         tty.setraw(slave)
         with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
             env = {**os.environ, "AGENT_DECK_SOCKET": tmp + "/b.sock", "CLAUDE_CONFIG_DIR": tmp}
-            stub = ("import sys; sys.path.insert(0, %r); import deck, device, fcntl; "
+            stub = ("import sys; sys.path.insert(0, %r); import deck, device, fcntl, music; music.PLAYERS = {}; "
                     "device.fcntl = type('F', (), {'ioctl': staticmethod(lambda *a: 0)}); "
                     "deck.run(%r)" % (os.path.join(ROOT, "bridge"), os.ttyname(slave)))
             proc = subprocess.Popen([sys.executable, "-c", stub], env=env, stdout=subprocess.DEVNULL)

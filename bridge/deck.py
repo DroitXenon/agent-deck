@@ -11,6 +11,7 @@ import time
 from device import Port, find_port
 from hook import SOCKET
 from model import Branches, Deck
+from music import Music
 from usage import Usage
 
 REPEAT = 2.0      # resend this often so the device knows we are alive
@@ -65,6 +66,9 @@ def run(fixed_port=None):
 def loop(inbox, fixed_port):
     deck, branches, usage = Deck(), Branches(), Usage()
     usage.start()
+    music = Music()
+    music.start()
+    music_seen = 0
     port, waiting = None, False
     next_find = sent = paused_until = 0.0
     dirty = True
@@ -91,6 +95,8 @@ def loop(inbox, fixed_port):
                 deck.handle(message)
                 dirty = True
 
+        if music.changes != music_seen:
+            music_seen, dirty = music.changes, True
         now = time.monotonic()
         if now < paused_until:
             continue
@@ -114,7 +120,8 @@ def loop(inbox, fixed_port):
             snapshot = deck.snapshot(time.time(), branches)
             if usage.summary:
                 snapshot["usage"] = usage.summary
-            line = json.dumps(snapshot, separators=(",", ":"))
+            snapshot["music"] = music.snapshot()
+            line = json.dumps(snapshot, separators=(",", ":"), ensure_ascii=False)
             try:
                 port.read()  # drop acknowledgements
                 port.write(b"\n" + line.encode() + b"\n")

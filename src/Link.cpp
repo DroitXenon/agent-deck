@@ -54,6 +54,19 @@ static void readUsage(JsonVariantConst j, Usage& u) {
   readPeriod(j["week"], u.week);
 }
 
+static void readPlayer(JsonVariantConst j, Player& p) {
+  static const char* const names[] = {"", "closed", "blocked", "stopped", "paused", "playing"};
+  p = Player();
+  const char* state = j["state"] | "";
+  for (int i = 1; i < 6; i++)
+    if (!strcmp(state, names[i])) p.state = (Play)i;
+  strlcpy(p.title, j["title"] | "", sizeof p.title);
+  strlcpy(p.artist, j["artist"] | "", sizeof p.artist);
+  strlcpy(p.album, j["album"] | "", sizeof p.album);
+  p.position = max<int32_t>(0, j["position"] | 0);
+  p.duration = max<int32_t>(0, j["duration"] | 0);
+}
+
 void Link::apply(AgentState& st) {
   JsonDocument doc;
   if (deserializeJson(doc, line_) || doc["v"].as<int>() != 1) return;
@@ -79,6 +92,8 @@ void Link::apply(AgentState& st) {
   readLimit(doc["five_hour"], st.fiveHour);
   readLimit(doc["seven_day"], st.sevenDay);
   readUsage(doc["usage"], st.usage);
+  readPlayer(doc["music"]["apple"], st.appleMusic);
+  readPlayer(doc["music"]["spotify"], st.spotify);
   st.receivedMs = now;
   st.connected = true;
   st.revision++;
