@@ -16,7 +16,7 @@ void bitmap(M5Canvas& g, const uint8_t* rows, int x, int y, int px, uint32_t col
 }
 }  // namespace
 
-void drawMascot(M5Canvas& g, int cx, int baseY, Status s, uint32_t now, uint32_t bg) {
+void drawMascot(M5Canvas& g, int cx, int baseY, Status s, uint32_t now, uint32_t bg, bool hello) {
   const int step = (now / 150) % 4;
   const bool slow = (now / 700) % 2;
   uint32_t body = theme::kCoral;
@@ -69,6 +69,16 @@ void drawMascot(M5Canvas& g, int cx, int baseY, Status s, uint32_t now, uint32_t
       squash = (now / 1500) % 2 ? 8 : 5;
       armL = armR = -2;
       break;
+  }
+
+  if (hello) {  // answers a tap: a happy hop with a wave
+    const int hop[6] = {0, 7, 11, 11, 7, 0};
+    eyes = Happy;
+    squash = lookX = lookY = 0;
+    lift = hop[(now / 70) % 6];
+    armL = 1;
+    armR = step % 2 ? 3 : 2;
+    for (int& l : legUp) l = 0;
   }
 
   // Shadow stays on the ground and shrinks as the body rises.
