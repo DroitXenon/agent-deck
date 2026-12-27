@@ -4,7 +4,7 @@ A desk display for Claude Code on the M5Stack CoreS3 (320x240, landscape). The
 left side shows an animated character, the right side shows what the agent is
 doing: project, branch, model, status, time, context, limits and session cost.
 
-The Mac sends the data over the USB cable. No Wi-Fi is used.
+The Mac sends the data over the USB cable. The device uses no Wi-Fi.
 
 ## Setup
 
@@ -55,6 +55,20 @@ Tap for the next page.
   includes cache reads, which are usually most of the total.
 - Limits cover your whole account. Tokens cover only Claude Code on this Mac.
 
+## GitHub widget
+
+Needs the [GitHub CLI](https://cli.github.com), logged in once with
+`gh auth login`. Tap for the next page.
+
+- Contributions: the graph of the last year, the older half on top.
+- Activity: today, streaks, totals of the last year and the last 4 weeks by day.
+  A day without contributions so far does not end the streak.
+- Profile: followers, stars, open pull requests, reviews waiting for you, and
+  the main languages of your public repositories, forks left out.
+
+The numbers refresh every 5 minutes. Private contributions count only where your
+`gh` login can see them.
+
 ## What is sent
 
 Session id (shortened), folder name, git branch, model, status, tool name,
@@ -62,6 +76,9 @@ times, context, cost, limits and token counts per model. Prompts, code, file
 contents and tool arguments are never sent or stored. For token counts the
 bridge reads Claude Code's transcripts in `~/.claude/projects` and keeps only
 message ids, times, models and counts.
+
+The bridge asks GitHub for your own account's numbers through `gh`. It never
+sees your token, and nothing about Claude Code is sent to GitHub.
 
 ## Adding a widget
 

@@ -13,6 +13,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "bridge"))
 import device  # noqa: E402
+import github  # noqa: E402
 import hook  # noqa: E402
 import model  # noqa: E402
 import usage  # noqa: E402
@@ -162,7 +163,64 @@ class UsageTest(unittest.TestCase):
         for h in range(13):
             for i in range(4):
                 self.write(self.line(f"{h}{i}", self.NOON - h * 3600, 10 ** 11, "claude-" + "m" * 40 + str(i), 10 ** 11))
-        self.assertLess(len(json.dumps({**sessions, "usage": self.scan()})), 4000)
+        account = github.summarize(GitHubTest.answer([10 ** 6] * 378, language="L" * 40))
+        self.assertLess(len(json.dumps({**sessions, "usage": self.scan(), "github": account})), 6000)
+
+
+class GitHubTest(unittest.TestCase):
+    @staticmethod
+    def answer(counts, first=datetime.date(2026, 1, 4), language="C"):
+        """What GitHub sends. The default first day is a Sunday."""
+        weeks = []
+        for i, n in enumerate(counts):
+            day = first + datetime.timedelta(i)
+            if not weeks or day.isoweekday() == 7:
+                weeks.append({"contributionDays": []})
+            weeks[-1]["contributionDays"].append(
+                {"date": day.isoformat(), "contributionCount": n,
+                 "contributionLevel": "FOURTH_QUARTILE" if n else "NONE"})
+        repos = [{"stargazerCount": 2, "primaryLanguage": {"name": language + str(i % 7)}} for i in range(99)]
+        return {"open": {"issueCount": 3}, "review": {"issueCount": 1}, "viewer": {
+            "login": "octocat", "createdAt": "2011-01-25T18:44:36Z", "followers": {"totalCount": 5},
+            "repositories": {"totalCount": 100, "nodes": repos + [{"stargazerCount": 1, "primaryLanguage": None}]},
+            "contributionsCollection": {
+                "totalCommitContributions": 1, "totalPullRequestContributions": 2,
+                "totalPullRequestReviewContributions": 3, "totalIssueContributions": 4,
+                "contributionCalendar": {"totalContributions": sum(counts), "weeks": weeks}}}}
+
+    def test_streaks(self):
+        self.assertEqual(github.streaks([1, 1, 1, 0, 2, 5]), (2, 3))
+        self.assertEqual(github.streaks([1, 0, 2, 5, 0]), (2, 2))  # nothing yet today
+        self.assertEqual(github.streaks([1, 5, 0, 0]), (0, 2))
+        self.assertEqual(github.streaks([0]), (0, 0))
+
+    def test_summary(self):
+        out = github.summarize(self.answer([0, 3, 9], first=datetime.date(2026, 1, 6)))  # a Tuesday
+        self.assertEqual(out["days"], "--044")
+        self.assertEqual((out["total"], out["best"], out["recent"], out["stars"]), (12, 9, [0, 3, 9], 199))
+        self.assertEqual((out["since"], out["open_prs"], out["to_review"]), (2011, 3, 1))
+        self.assertEqual(len(out["languages"]), 5)
+
+    def test_full_year(self):
+        out = github.summarize(self.answer([1] * 366, first=datetime.date(2026, 1, 25)))
+        self.assertEqual((len(out["days"]), len(out["recent"])), (366, 28))
+        self.assertEqual(out["months"][0], [1, 2])  # one week of January has no room for a label
+        self.assertLessEqual(len(out["months"]), 14)
+
+    def test_failure_keeps_old_numbers(self):
+        g, real = github.GitHub(), github.fetch
+        self.addCleanup(setattr, github, "fetch", real)
+
+        def fail():
+            raise github.Failed("Cannot reach GitHub")
+        github.fetch = fail
+        self.assertFalse(g.update())
+        self.assertEqual(g.summary, {"error": "Cannot reach GitHub"})
+        github.fetch = lambda: {"login": "octocat"}
+        self.assertTrue(g.update())
+        github.fetch = fail
+        self.assertFalse(g.update())
+        self.assertEqual(g.summary, {"login": "octocat"})
 
 
 class HookTest(unittest.TestCase):
@@ -208,7 +266,8 @@ class EndToEndTest(unittest.TestCase):
         tty.setraw(slave)
         with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
             env = {**os.environ, "AGENT_DECK_SOCKET": tmp + "/b.sock", "CLAUDE_CONFIG_DIR": tmp}
-            stub = ("import sys; sys.path.insert(0, %r); import deck, device, fcntl; "
+            stub = ("import sys; sys.path.insert(0, %r); import deck, device, fcntl, github; "
+                    "github.GitHub.start = lambda self: None; "  # no network in tests
                     "device.fcntl = type('F', (), {'ioctl': staticmethod(lambda *a: 0)}); "
                     "deck.run(%r)" % (os.path.join(ROOT, "bridge"), os.ttyname(slave)))
             proc = subprocess.Popen([sys.executable, "-c", stub], env=env, stdout=subprocess.DEVNULL)
