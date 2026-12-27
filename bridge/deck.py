@@ -9,6 +9,7 @@ import sys
 import time
 
 from device import Port, find_port
+from github import GitHub
 from hook import SOCKET
 from model import Branches, Deck
 from music import Music
@@ -64,8 +65,9 @@ def run(fixed_port=None):
 
 
 def loop(inbox, fixed_port):
-    deck, branches, usage = Deck(), Branches(), Usage()
+    deck, branches, usage, github = Deck(), Branches(), Usage(), GitHub()
     usage.start()
+    github.start()
     music = Music()
     music.start()
     music_seen = 0
@@ -120,6 +122,8 @@ def loop(inbox, fixed_port):
             snapshot = deck.snapshot(time.time(), branches)
             if usage.summary:
                 snapshot["usage"] = usage.summary
+            if github.summary:
+                snapshot["github"] = github.summary
             snapshot["music"] = music.snapshot()
             line = json.dumps(snapshot, separators=(",", ":"), ensure_ascii=False)
             try:

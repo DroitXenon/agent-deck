@@ -3,6 +3,7 @@
 #include "Demo.h"
 #include "Link.h"
 #include "Shell.h"
+#include "widgets/GitHubWidget.h"
 #include "widgets/MusicWidget.h"
 #include "widgets/SessionWidget.h"
 #include "widgets/UsageWidget.h"
@@ -12,6 +13,7 @@ static Link link_;
 static Shell shell;
 static SessionWidget sessionWidget;
 static UsageWidget usageWidget;
+static GitHubWidget githubWidget;
 static MusicWidget musicWidget;
 
 void setup() {
@@ -24,6 +26,7 @@ void setup() {
 
   shell.add(&sessionWidget);  // first: the shell assumes this one shows alerts
   shell.add(&usageWidget);
+  shell.add(&githubWidget);
   shell.add(&musicWidget);
   shell.begin();
 }

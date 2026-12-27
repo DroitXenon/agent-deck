@@ -44,6 +44,33 @@ struct Usage {
   Period week;                    // one bar per day, today last
 };
 
+struct MonthLabel {
+  uint8_t week = 0, month = 1;   // column in the graph, month 1-12
+};
+
+struct Language {
+  char name[20] = "";
+  int repos = 0;
+};
+
+// The user's GitHub account. Totals cover the last year.
+struct GitHub {
+  static constexpr int kMaxWeeks = 54, kMaxMonths = 14, kRecent = 28, kMaxLanguages = 5;
+  bool known = false;
+  char error[40] = "";              // why there is no data
+  char login[40] = "";
+  char days[kMaxWeeks * 7 + 1] = "";  // level '0'-'4' per day from a Sunday, '-' for no day
+  MonthLabel months[kMaxMonths];
+  int monthCount = 0;
+  int recent[kRecent] = {};         // contributions per day, today last
+  int recentCount = 0;
+  int total = 0, streak = 0, longest = 0, best = 0;
+  int commits = 0, prs = 0, reviews = 0, issues = 0;
+  int followers = 0, repos = 0, stars = 0, openPrs = 0, toReview = 0, since = 0;
+  Language languages[kMaxLanguages];  // most used first
+  int languageCount = 0;
+};
+
 enum class Play : uint8_t { Unknown, Closed, Blocked, Stopped, Paused, Playing };
 
 // One music player on the Mac. Text is UTF-8.
@@ -62,6 +89,7 @@ struct AgentState {
   int count = 0;
   Limit fiveHour, sevenDay;
   Usage usage;
+  GitHub github;
   Player appleMusic, spotify;
   uint32_t receivedMs = 0;
   bool connected = false;

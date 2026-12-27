@@ -8,7 +8,7 @@ class Link {
   void loop(AgentState& state);
 
  private:
-  static constexpr size_t kMaxLine = 4096;
+  static constexpr size_t kMaxLine = 8192;
   static constexpr uint32_t kTimeoutMs = 7000;  // the bridge repeats every 2 s
   void apply(AgentState& state);
   char line_[kMaxLine];

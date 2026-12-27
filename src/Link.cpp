@@ -54,6 +54,45 @@ static void readUsage(JsonVariantConst j, Usage& u) {
   readPeriod(j["week"], u.week);
 }
 
+static void readGitHub(JsonVariantConst j, GitHub& h) {
+  h = GitHub();
+  strlcpy(h.error, j["error"] | "", sizeof h.error);
+  h.known = !j["login"].isNull();
+  if (!h.known) return;
+  strlcpy(h.login, j["login"] | "", sizeof h.login);
+  strlcpy(h.days, j["days"] | "", sizeof h.days);
+  for (JsonVariantConst m : j["months"].as<JsonArrayConst>()) {
+    if (h.monthCount == GitHub::kMaxMonths) break;
+    MonthLabel& label = h.months[h.monthCount++];
+    label.week = constrain(m[0] | 0, 0, GitHub::kMaxWeeks - 1);
+    label.month = constrain(m[1] | 1, 1, 12);
+  }
+  for (JsonVariantConst n : j["recent"].as<JsonArrayConst>()) {
+    if (h.recentCount == GitHub::kRecent) break;
+    h.recent[h.recentCount++] = n | 0;
+  }
+  for (JsonVariantConst l : j["languages"].as<JsonArrayConst>()) {
+    if (h.languageCount == GitHub::kMaxLanguages) break;
+    Language& language = h.languages[h.languageCount++];
+    strlcpy(language.name, l[0] | "", sizeof language.name);
+    language.repos = l[1] | 0;
+  }
+  h.total = j["total"] | 0;
+  h.streak = j["streak"] | 0;
+  h.longest = j["longest"] | 0;
+  h.best = j["best"] | 0;
+  h.commits = j["commits"] | 0;
+  h.prs = j["prs"] | 0;
+  h.reviews = j["reviews"] | 0;
+  h.issues = j["issues"] | 0;
+  h.followers = j["followers"] | 0;
+  h.repos = j["repos"] | 0;
+  h.stars = j["stars"] | 0;
+  h.openPrs = j["open_prs"] | 0;
+  h.toReview = j["to_review"] | 0;
+  h.since = j["since"] | 0;
+}
+
 static void readPlayer(JsonVariantConst j, Player& p) {
   static const char* const names[] = {"", "closed", "blocked", "stopped", "paused", "playing"};
   p = Player();
@@ -92,6 +131,7 @@ void Link::apply(AgentState& st) {
   readLimit(doc["five_hour"], st.fiveHour);
   readLimit(doc["seven_day"], st.sevenDay);
   readUsage(doc["usage"], st.usage);
+  readGitHub(doc["github"], st.github);
   readPlayer(doc["music"]["apple"], st.appleMusic);
   readPlayer(doc["music"]["spotify"], st.spotify);
   st.receivedMs = now;
